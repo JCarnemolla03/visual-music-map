@@ -1,7 +1,11 @@
 import express from 'express';
+import dotenv from "dotenv";
+
+dotenv.config();
+
 
 const app = express();
-import configRoutesFunction from './routes.js';
+import configRoutesFunction from './src/routes.js';
 
 configRoutesFunction(app);
 
