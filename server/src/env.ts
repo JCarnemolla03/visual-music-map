@@ -1,6 +1,19 @@
+import dotenv from "dotenv";
+
+dotenv.config();
+
+function getEnv(name: string): string {
+    const value = process.env[name];
+
+    if (!value) {
+        throw new Error(`Missing required environment variable: ${name}`);
+    }
+
+    return value;
+}
+
 export const config = {
-    clientId: process.env.SPOTIFY_CLIENT_ID,
-    clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
-    redirectUri: process.env.SPOTIFY_REDIRECT_URI,
-    port: Number(process.env.PORT) || 3001,
+    clientId: getEnv("SPOTIFY_CLIENT_ID"),
+    clientSecret: getEnv("SPOTIFY_CLIENT_SECRET"),
+    redirectUri: getEnv("SPOTIFY_REDIRECT_URI"),
 };

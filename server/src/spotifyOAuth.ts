@@ -5,44 +5,66 @@ const SCOPES = [
     "user-top-read"
 ];
 
-let variable = config;
-
 export function getAuthorizationUrl() {
-    // TODO:
-    // Build a URL pointing to
-    // https://accounts.spotify.com/authorize
+    const url = new URL("https://accounts.spotify.com/authorize");
 
-    // Include:
-    // client_id
-    // response_type=code
-    // redirect_uri
-    // scope
-    // state (optional but recommended)
+    url.searchParams.set("client_id", config.clientId);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("redirect_uri", config.redirectUri);
+    url.searchParams.set("scope", SCOPES.join(" "));
 
-    return "...";
+    return url.toString();
 }
 
 export async function exchangeCodeForToken(code: string) {
-    // TODO:
-    // POST to
-    // https://accounts.spotify.com/api/token
+    
+    const credentials = `${config.clientId}:${config.clientSecret}`;
+    const authHeader = Buffer.from(credentials).toString("base64");
 
-    // Body:
-    // grant_type=authorization_code
-    // code
-    // redirect_uri
+    const response = await fetch("https://accounts.spotify.com/api/token", {
+        method: "POST",
+        headers: {
+            Authorization: `Basic ${authHeader}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code,
+            redirect_uri: config.redirectUri,
+        }),
+    });
 
-    // Authorization:
-    // Basic base64(clientId:clientSecret)
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Spotify token exchange failed: ${error}`);
+    }
 
-    // Return JSON response
+    return await response.json();
 }
 
 export async function refreshAccessToken(refreshToken: string) {
-    // TODO:
-    // POST to /api/token
+    
+    const credentials = `${config.clientId}:${config.clientSecret}`;
+    const authHeader = Buffer.from(credentials).toString("base64");
 
-    // grant_type=refresh_token
+    const response = await fetch(
+        "https://accounts.spotify.com/api/token",
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Basic ${authHeader}`,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({
+                grant_type: "refresh_token",
+                refresh_token: refreshToken,
+            }),
+        }
+    );
 
-    // return new access token
+    if (!response.ok) {
+        throw new Error("Failed to refresh access token");
+    }
+
+    return await response.json();
 }
