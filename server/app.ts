@@ -9,6 +9,8 @@ import configRoutesFunction from './src/routes.js';
 
 configRoutesFunction(app);
 
-app.listen(3000, () => {
-  console.log('Routes running on http://localhost:3000');
+const port = Number(process.env.PORT ?? 3000);
+
+app.listen(port, () => {
+  console.log(`Routes running on http://localhost:${port}`);
 });

@@ -16,4 +16,5 @@ export const config = {
     clientId: getEnv("SPOTIFY_CLIENT_ID"),
     clientSecret: getEnv("SPOTIFY_CLIENT_SECRET"),
     redirectUri: getEnv("SPOTIFY_REDIRECT_URI"),
+    frontendUrl: process.env.FRONTEND_URL ?? "http://localhost:5173",
 };
