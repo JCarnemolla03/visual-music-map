@@ -33,7 +33,37 @@ The Spotify redirect URI configured in your Spotify Developer Dashboard must exa
 
 Keep your API credentials private. Never commit your `.env` file or expose your Spotify client secret in frontend code.
 
-### Last.fm Genre Enrichment
+## Running Locally
+
+The project consists of two separate applications: a frontend client and a backend server. Both must be running simultaneously.
+
+**1. Start the backend server**
+
+Open a terminal in the project root and navigate to the `server` directory:
+
+```bash
+cd server
+npm install
+npm start
+```
+
+**2. Start the frontend client**
+
+Open a second terminal in the project root and navigate to the `client` directory:
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Once both applications are running, open the frontend in your browser:
+
+http://127.0.0.1:5173
+
+Make sure the environment variables are configured before starting the applications.
+
+## Last.fm Genre Enrichment
 
 The Last.fm API key is used exclusively by the server to retrieve genre and tag information for artists and tracks.
 
