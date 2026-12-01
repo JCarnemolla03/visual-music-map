@@ -44,11 +44,14 @@ export async function getCurrentUser(
 // Tracks
 export async function getTopTracks(
     accessToken: string,
-    timeRange?: "short_term" | "medium_term" | "long_term"
+    timeRange?: "short_term" | "medium_term" | "long_term",
+    limit = 50,
+    offset = 0
 ) {
-    const query = timeRange ? `?time_range=${timeRange}` : "";
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (timeRange) params.set("time_range", timeRange);
 
-    return spotifyFetch<SpotifyTopTracksResponse>(`/me/top/tracks${query}`, accessToken);
+    return spotifyFetch<SpotifyTopTracksResponse>(`/me/top/tracks?${params}`, accessToken);
 }
 
 export async function getRecentlyPlayed(
@@ -82,9 +85,14 @@ export async function getAudioAnalysis(
 
 // Artists
 export async function getTopArtists(
-    accessToken: string
+    accessToken: string,
+    timeRange?: "short_term" | "medium_term" | "long_term",
+    limit = 50
 ) {
-    return spotifyFetch<SpotifyTopArtistsResponse>("/me/top/artists", accessToken);
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (timeRange) query.set("time_range", timeRange);
+
+    return spotifyFetch<SpotifyTopArtistsResponse>(`/me/top/artists?${query}`, accessToken);
 }
 
 export async function getArtist(
@@ -92,6 +100,14 @@ export async function getArtist(
     artistId: string
 ) {
     return spotifyFetch<SpotifyArtist>(`/artists/${encodeURIComponent(artistId)}`, accessToken);
+}
+
+export async function getArtists(
+    accessToken: string,
+    artistIds: string[]
+) {
+    const query = new URLSearchParams({ ids: artistIds.join(",") });
+    return spotifyFetch<{ artists: (SpotifyArtist | null)[] }>(`/artists?${query}`, accessToken);
 }
 
 // Playlists

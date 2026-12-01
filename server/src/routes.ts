@@ -3,10 +3,11 @@ import express, { Application, NextFunction, Request, Response, Router } from "e
 import { config } from "./env.js";
 import { exchangeCodeForToken, getAuthorizationUrl, refreshAccessToken } from "./spotifyOAuth.js";
 import {
-  getArtist, getAudioAnalysis, getAudioFeatures, getCurrentUser,
+  getArtist, getArtists, getAudioAnalysis, getAudioFeatures, getCurrentUser,
   getCurrentUserPlaylists, getPlaylist, getPlaylistTracks, getRecentlyPlayed,
   getSavedTracks, getTopArtists, getTopTracks,
 } from "./services.js";
+import { getLastFmGenres } from "./lastfm.js";
 
 const SESSION_COOKIE = "visual_music_map_session";
 const SESSION_TTL_MS = 60 * 60 * 1000;
@@ -71,6 +72,22 @@ function requiredQuery(value: unknown, name: string): string {
   return value;
 }
 
+function requestedLimit(value: unknown): number {
+  const limit = value === undefined ? 50 : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw error("limit must be an integer between 1 and 50", 400);
+  }
+  return limit;
+}
+
+function requestedOffset(value: unknown): number {
+  const offset = value === undefined ? 0 : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isInteger(offset) || offset < 0 || offset > 1000) {
+    throw error("offset must be an integer between 0 and 1000", 400);
+  }
+  return offset;
+}
+
 router.get("/api/health", (_request, response) => response.json({ status: "ok" }));
 
 router.get("/api/auth/login", (_request, response) => {
@@ -113,18 +130,79 @@ router.post("/api/auth/logout", (request, response) => {
   response.status(204).send();
 });
 
+router.post("/api/lastfm/genres", asyncRoute(async (request, response) => {
+  await requireAccessToken(request);
+  if (!config.lastFmApiKey) throw error("Last.fm integration is not configured", 503);
+  if (!request.body || !Array.isArray(request.body.artists) || !Array.isArray(request.body.tracks)) {
+    throw error("artists and tracks must be arrays", 400);
+  }
+
+  const artists: Array<{ id: string; name: string }> = request.body.artists.flatMap((artist: unknown) => {
+    if (!artist || typeof artist !== "object") return [];
+    const candidate = artist as Record<string, unknown>;
+    if (typeof candidate.id !== "string" || typeof candidate.name !== "string") return [];
+    const id = candidate.id.trim();
+    const name = candidate.name.trim();
+    return id.length > 0 && id.length <= 128 && name.length > 0 && name.length <= 200
+      ? [{ id, name }]
+      : [];
+  });
+  const uniqueArtists = [...new Map(artists.map((artist) => [artist.id, artist])).values()];
+  if (uniqueArtists.length > 100) throw error("At most 100 artists can be enriched per request", 400);
+
+  const tracks: Array<{ id: string; name: string; artistName: string }> = request.body.tracks.flatMap((track: unknown) => {
+    if (!track || typeof track !== "object") return [];
+    const candidate = track as Record<string, unknown>;
+    if (typeof candidate.id !== "string" || typeof candidate.name !== "string" || typeof candidate.artistName !== "string") return [];
+    const id = candidate.id.trim();
+    const name = candidate.name.trim();
+    const artistName = candidate.artistName.trim();
+    return id.length > 0 && id.length <= 128 && name.length > 0 && name.length <= 300 && artistName.length > 0 && artistName.length <= 200
+      ? [{ id, name, artistName }]
+      : [];
+  });
+  const uniqueTracks = [...new Map(tracks.map((track) => [track.id, track])).values()];
+  if (uniqueTracks.length > 500) throw error("At most 500 tracks can be enriched per request", 400);
+
+  response.json(await getLastFmGenres(uniqueArtists, uniqueTracks, config.lastFmApiKey));
+}));
+
 router.get("/api/spotify/me", asyncRoute(async (request, response) => response.json(await getCurrentUser(await requireAccessToken(request)))));
 router.get("/api/spotify/top-tracks", asyncRoute(async (request, response) => {
   const timeRange = request.query.time_range;
   if (timeRange !== undefined && !["short_term", "medium_term", "long_term"].includes(String(timeRange))) {
     throw error("time_range must be short_term, medium_term, or long_term", 400);
   }
-  response.json(await getTopTracks(await requireAccessToken(request), timeRange as "short_term" | "medium_term" | "long_term" | undefined));
+  response.json(await getTopTracks(
+    await requireAccessToken(request),
+    timeRange as "short_term" | "medium_term" | "long_term" | undefined,
+    requestedLimit(request.query.limit),
+    requestedOffset(request.query.offset),
+  ));
 }));
 router.get("/api/spotify/recently-played", asyncRoute(async (request, response) => response.json(await getRecentlyPlayed(await requireAccessToken(request)))));
 router.get("/api/spotify/saved-tracks", asyncRoute(async (request, response) => response.json(await getSavedTracks(await requireAccessToken(request)))));
-router.get("/api/spotify/top-artists", asyncRoute(async (request, response) => response.json(await getTopArtists(await requireAccessToken(request)))));
+router.get("/api/spotify/top-artists", asyncRoute(async (request, response) => {
+  const timeRange = request.query.time_range;
+  if (timeRange !== undefined && !["short_term", "medium_term", "long_term"].includes(String(timeRange))) {
+    throw error("time_range must be short_term, medium_term, or long_term", 400);
+  }
+  response.json(await getTopArtists(
+    await requireAccessToken(request),
+    timeRange as "short_term" | "medium_term" | "long_term" | undefined,
+    requestedLimit(request.query.limit),
+  ));
+}));
 router.get("/api/spotify/artists/:artistId", asyncRoute(async (request, response) => response.json(await getArtist(await requireAccessToken(request), requiredQuery(request.params.artistId, "artistId")))));
+router.get("/api/spotify/artists", asyncRoute(async (request, response) => {
+  const artistIds = typeof request.query.ids === "string"
+    ? [...new Set(request.query.ids.split(",").filter(Boolean))]
+    : [];
+  if (artistIds.length === 0 || artistIds.length > 50) {
+    throw error("ids must contain between 1 and 50 artist IDs", 400);
+  }
+  response.json(await getArtists(await requireAccessToken(request), artistIds));
+}));
 router.get("/api/spotify/playlists", asyncRoute(async (request, response) => response.json(await getCurrentUserPlaylists(await requireAccessToken(request)))));
 router.get("/api/spotify/playlists/:playlistId", asyncRoute(async (request, response) => response.json(await getPlaylist(await requireAccessToken(request), requiredQuery(request.params.playlistId, "playlistId")))));
 router.get("/api/spotify/playlists/:playlistId/tracks", asyncRoute(async (request, response) => response.json(await getPlaylistTracks(await requireAccessToken(request), requiredQuery(request.params.playlistId, "playlistId")))));
